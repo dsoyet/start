@@ -74,7 +74,6 @@ EOF
     --mount "type=volume,source=$store_volume,target=/nix" \
     "${mount_args[@]}" --workdir "$workdir" \
     -e NIXOS_BUILDER_INSIDE_CONTAINER=1 -e "NIX_CONFIG=$config" \
-    -e HTTP_PROXY -e HTTPS_PROXY -e NO_PROXY -e http_proxy -e https_proxy -e no_proxy \
     --entrypoint /bin/sh "$local_image" -c 'exec "$@"' nixos-builder "$@"
 }
 

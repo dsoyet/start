@@ -4,7 +4,15 @@ Phase 1 prepares Linux Codex Cloud VMs to evaluate and build NixOS flakes. The i
 
 ## Create the NixOS Builder environment
 
-In Codex, choose **Work in → Cloud → Create environment**. Connect `dsoyet/start` on `main`, name the environment **NixOS Builder**, and keep access private if it is for your own tasks. Select **Package managers** and allow the additional domains listed below. In the managed Cloud VM with a read-only home directory, set `NIX_BUILDER_BIN_DIR=/workspace/.nixos-builder/bin` and `NIX_BUILDER_CACHE_DIR=/workspace/.nixos-builder/cache` in the environment. Prepend the bin directory to that machine's `PATH`, preserving all original entries. Use this as the Environment **Install script**, with the working directory set to the repository checkout.
+In Codex, choose **Work in → Cloud → Create environment**. Connect `dsoyet/start` on `main`, name the environment **NixOS Builder**, and keep access private if it is for your own tasks. Select **Package managers** and allow the additional domains listed below. In the managed Cloud VM with a read-only home directory, configure these environment variables:
+
+```dotenv
+NIX_BUILDER_BIN_DIR=/workspace/.nixos-builder/bin
+NIX_BUILDER_CACHE_DIR=/workspace/.nixos-builder/cache
+NIX=/workspace/.nixos-builder/bin/nix
+```
+
+Cloud reserves `PATH` in the environment editor. In the **Start skill**, tell tasks to use `"$NIX"` directly or start their shell block with `export PATH="$NIX_BUILDER_BIN_DIR:$PATH"`. Use this as the Environment **Install script**, with the working directory set to the repository checkout.
 
 ```bash
 set -e
@@ -25,16 +33,16 @@ bash environments/nixos/verify.sh --require-boot
 
 The default verification runs the same stages and reports QEMU as skipped if its prerequisites are absent. Use `--quick` for the binary cache, local package build and NixOS evaluation, or `--no-boot` to build the image without starting QEMU. The smoke test prints elapsed time, free store space before and after, and the RAW image's logical and allocated size. A failed required stage returns a nonzero exit code. KVM and namespace probes report the specific OS error when unavailable.
 
-Other NixOS repositories can be made available to the task through the environment's repository picker or an authorized checkout. From that repository, a typical system build is:
+Other NixOS repositories can be made available to the task through the environment's repository picker or an authorized checkout. From that repository, a typical Cloud system build is:
 
 ```bash
-nix build .#nixosConfigurations.HOST.config.system.build.toplevel --no-link
+"$NIX" build "path:$PWD#nixosConfigurations.HOST.config.system.build.toplevel" --no-link
 ```
 
 ## Host and image requirements
 
 - Linux on `x86_64` or `aarch64`. The installer can provision host tools via APT or DNF. An unprivileged, non-systemd host needs a writable `/nix` for the official single-user installation. A Debian-compatible root runner without systemd uses distribution Nix and its local store. A supported systemd host uses the official multi-user installer and build users.
-- On an unprivileged VM with the Cloud local Docker socket and no native Nix, setup prepares the official `nixos/nix:2.36.0` image and installs a `nix` launcher. The default launcher location is `~/.local/bin`, and the image archive uses `$XDG_CACHE_HOME/nixos-builder`, defaulting to `~/.cache/nixos-builder`. The container uses a dedicated Nix Store volume and the host CA bundle read-only, with TLS and Nix cache signature checks intact. It builds with Docker isolation and the inner Nix sandbox disabled. Build trusted flakes only. If a Git-backed flake mount is rejected by Git ownership checks, use a `path:` flake reference for the mounted checkout. Store paths in Docker mode are container-local. To inspect a result directly, run `nixos-builder-container run` with a command that reads the store path.
+- On an unprivileged VM with the Cloud local Docker socket and no native Nix, setup prepares the official `nixos/nix:2.36.0` image and installs a `nix` launcher. The default launcher location is `~/.local/bin`, and the image archive uses `$XDG_CACHE_HOME/nixos-builder`, defaulting to `~/.cache/nixos-builder`. The container uses the engine's managed network, a dedicated Nix Store volume, and the host CA bundle read-only. TLS and Nix cache signature checks remain active. It builds with Docker isolation and the inner Nix sandbox disabled. Build trusted flakes only. If a Git-backed flake mount is rejected by Git ownership checks, use a `path:` flake reference for the mounted checkout. Store paths in Docker mode are container-local. To inspect a result directly, run `nixos-builder-container run` with a command that reads the store path.
 - The installer probes namespaces and keeps the sandbox enabled when the probe succeeds. Use `NIX_BUILDER_SANDBOX=true` to require it or `NIX_BUILDER_SANDBOX=false` for a restricted dedicated VM that will run trusted builds. Actual build and image results are reported separately. `NIX_BUILDER_INSTALL_QEMU=0` skips optional host emulation packages. [Nix installation modes](https://nix.dev/manual/nix/2.36/installation/)
 - The included UEFI smoke image uses the upstream `raw-efi` builder with its `kvm` build feature requirement removed for this target. The pinned upstream QEMU command supports falling back to TCG, and the subsequent boot check explicitly chooses KVM or TCG based on the `/dev/kvm` probe. Other flakes may still require a KVM-enabled build machine. [NixOS image builders](https://nixos.org/manual/nixos/stable/#sec-building-image) · [Pinned QEMU acceleration selection](https://github.com/NixOS/nixpkgs/blob/dd3cfcafd3168dacca0c76edcb40f60247041ade/nixos/lib/qemu-common.nix)
 - Use a **32 GiB** Cloud VM for the complete run where your plan provides it. Closure size depends on the target. Image commands default to no result symlinks, Nix builds use the official binary cache, and the scripts do not garbage-collect other work. [Codex Cloud VM specifications](https://learn.chatgpt.com/docs/environments/cloud-environments#vm-specifications)
