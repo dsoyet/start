@@ -1,0 +1,31 @@
+name: NixOS Builder smoke test
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Fetch the public source snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p source
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://codeload.github.com/$GITHUB_REPOSITORY/tar.gz/$GITHUB_SHA" \
+            | tar --extract --gzip --strip-components=1 --directory source
+      - name: Install and repeat setup
+        working-directory: source
+        shell: bash
+        run: |
+          bash environments/nixos/install.sh
+          bash environments/nixos/install.sh
+          bash -l -c 'nix --version && nix store ping'
+      - name: Build and boot
+        working-directory: source
+        shell: bash
+        run: bash environments/nixos/verify.sh --require-boot

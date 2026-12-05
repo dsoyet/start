@@ -47,17 +47,17 @@ if (( with_qemu )); then
   dnf_packages+=(qemu-img "${dnf_qemu[@]}")
 fi
 
-package_action=0
+missing=()
 for tool in "${host_tools[@]}"; do
-  command -v "$tool" >/dev/null || package_action=1
+  command -v "$tool" >/dev/null || missing+=("$tool")
 done
 if (( with_qemu )) && ! command -v dpkg-query >/dev/null && ! command -v rpm >/dev/null; then
   printf 'Firmware will be discovered during verification.\n'
 elif (( with_qemu )) && command -v apt-get >/dev/null &&
   ! dpkg-query -W -f='${db:Status-Status}\n' "${apt_qemu[1]}" 2>/dev/null | grep -qx installed; then
-  package_action=1
+  missing+=("${apt_qemu[1]}")
 elif (( with_qemu )) && command -v dnf >/dev/null && ! rpm -q "${dnf_qemu[1]}" >/dev/null; then
-  package_action=1
+  missing+=("${dnf_qemu[1]}")
 fi
 
 # The distro package provides a supported root installation on Debian-like
@@ -66,11 +66,11 @@ if ! find_nix && (( EUID == 0 )) && ! systemd_active; then
   command -v apt-get >/dev/null ||
     die 'A non-systemd root runner requires a preinstalled Nix or a Debian-compatible nix-bin package.'
   apt_packages+=(nix-bin)
-  package_action=1
+  missing+=(nix-bin)
 fi
 
-if (( package_action )); then
-  (( can_admin )) || die 'Missing host tools. Install them through a privileged environment setup.'
+if (( ${#missing[@]} )); then
+  (( can_admin )) || die "Missing host tools (${missing[*]}); uid=$EUID has no passwordless sudo."
   if command -v apt-get >/dev/null; then
     "${admin[@]}" apt-get update
     "${admin[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${apt_packages[@]}"

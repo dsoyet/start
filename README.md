@@ -7,6 +7,8 @@ Phase 1 prepares Linux Codex Cloud VMs to evaluate and build NixOS flakes. The i
 In Codex, choose **Work in → Cloud → Create environment**. Connect `dsoyet/start` on `main`, name the environment **NixOS Builder**, and keep access private if it is for your own tasks. Select **Package managers** and allow the additional domains listed below. Use this as the Environment **Install script**, with the working directory set to the repository checkout.
 
 ```bash
+set -e
+if [ ! -f environments/nixos/install.sh ]; then cd start; fi
 bash environments/nixos/install.sh
 bash environments/nixos/verify.sh --quick
 ```
@@ -49,4 +51,13 @@ nix build .#nixosConfigurations.HOST.config.system.build.toplevel --no-link
 
 ## Verification status
 
-Cloud verification and measured resource usage are pending. The scripts report each test separately so skipped work can be distinguished from passes.
+The private Cloud setup draft was exercised on 2026-12-05 at commit [`4cc978d`](https://github.com/dsoyet/start/commit/4cc978d60d2b4897e6d692838c3144acf028bac7). The VM reported Debian 13, x86-64, 5 online CPUs, a 32 GiB cgroup memory limit, and 62,629,340 KiB free on the workspace filesystem both before and after the run.
+
+| Check | Observed result |
+| --- | --- |
+| Cloud repository checkout, Bash syntax, installer and cache HTTPS endpoints | Pass. The requested checkout matched `main`. The endpoints responded after adding the explicit allowlist. |
+| Install script and repeat attempt | Fail in 0.029 s and 0.020 s. The task ran as UID 1000 without `sudo` or the required host tools. Repeat success and persistence remain unverified. |
+| Namespace probe in task command sandbox | Failed with `/proc/self/uid_map: Read-only file system`. |
+| KVM | Unavailable. `/dev/kvm` was absent. |
+| Nix package, NixOS evaluation and system, RAW build, QEMU boot | Unverified. Nix was unavailable, so these stages were never reached. RAW size and successful-build resource usage are unavailable. |
+| Published environment and a fresh task | Pending a successful provisioning run. |

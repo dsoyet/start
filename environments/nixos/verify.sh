@@ -58,6 +58,14 @@ root_available_kib() {
   df -Pk "$store" | awk 'NR == 2 {print $4}'
 }
 
+print_summary() {
+  local after
+  after=$(root_available_kib)
+  printf 'Resource usage: wall_seconds=%s store_free_before_kib=%s store_free_after_kib=%s store_delta_kib=%s\n' \
+    "$((SECONDS - started))" "$before" "$after" "$((before - after))"
+  printf 'Verification failures: %s\n' "$failures"
+}
+
 settings() {
   nix config show 2>/dev/null || nix show-config
 }
@@ -154,8 +162,24 @@ if [[ -r /sys/fs/cgroup/memory.max ]]; then
   printf 'Cgroup memory.max: %s\n' "$(cat /sys/fs/cgroup/memory.max)"
 fi
 
+if ns_error=$(unshare --map-root-user --mount --pid --fork true 2>&1); then
+  report PASS 'User/mount/PID namespace probe' 'unshare works for the current user'
+else
+  report SKIP 'User/mount/PID namespace probe' "$ns_error"
+fi
+if kvm_detail=$(kvm_api 2>&1); then
+  report PASS 'KVM API' "$kvm_detail"
+else
+  report SKIP 'KVM API' "$kvm_detail; software QEMU can still be tested"
+fi
+
 if ! find_nix; then
   report FAIL 'Nix' 'not found; run install.sh in the environment setup'
+  for stage in 'Official binary cache through Nix' 'Local Nix package build' 'NixOS system evaluation' \
+    'NixOS system build' 'RAW image build' 'QEMU boot'; do
+    report SKIP "$stage" 'Nix is unavailable'
+  done
+  print_summary
   exit 1
 fi
 
@@ -166,16 +190,6 @@ if config=$(settings); then
   printf '%s\n' "$config" | grep -E '^(sandbox|build-users-group|system-features|substituters|experimental-features) = '
 else
   report FAIL 'Nix configuration' 'cannot read effective client settings'
-fi
-if ns_error=$(unshare --map-root-user --mount --pid --fork true 2>&1); then
-  report PASS 'User/mount/PID namespace probe' 'unshare works for the current user'
-else
-  report SKIP 'User/mount/PID namespace probe' "$ns_error"
-fi
-if kvm_detail=$(kvm_api 2>&1); then
-  report PASS 'KVM API' "$kvm_detail"
-else
-  report SKIP 'KVM API' "$kvm_detail; software QEMU can still be tested"
 fi
 
 run 'Official binary cache and cached package path' verify_cache || true
@@ -209,8 +223,5 @@ else
   fi
 fi
 
-after=$(root_available_kib)
-printf 'Resource usage: wall_seconds=%s store_free_before_kib=%s store_free_after_kib=%s store_delta_kib=%s\n' \
-  "$((SECONDS - started))" "$before" "$after" "$((before - after))"
-printf 'Verification failures: %s\n' "$failures"
+print_summary
 (( failures == 0 ))
