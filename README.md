@@ -76,4 +76,21 @@ The private Cloud setup draft was exercised on 2026-12-05 at commit [`4cc978d`](
 | Namespace probe in task command sandbox | Failed with `/proc/self/uid_map: Read-only file system`. |
 | KVM | Unavailable. `/dev/kvm` was absent. |
 | Nix package, NixOS evaluation and system, RAW build, QEMU boot | Unverified. Nix was unavailable, so these stages were never reached. RAW size and successful-build resource usage are unavailable. |
-| Published environment and a fresh task | Pending a successful provisioning run. |
+
+### Codex Cloud Docker validation
+
+On 2026-12-06 (Asia/Shanghai), commit [`187e2eb`](https://github.com/dsoyet/start/commit/187e2ebb39b3bd5347c143451918cdab386b97aa) installed the workspace launcher and passed `verify.sh --require-boot` on the selected Cloud VM. A new non-login shell with the workspace bin on its path resolved Nix 2.36.0. The official Docker image and the dedicated Nix Store volume were reused. Checks passed for the signed binary cache, a local probe package, NixOS evaluation, the system closure, RAW construction, and the QEMU serial boot marker. The VM had no `/dev/kvm`, and the test used TCG.
+
+The warm verification took **83 seconds** including **19 seconds** for the RAW stage and **56 seconds** for boot. The image occupied **2,221,096 KiB** and had a logical size of **4,664,066,048 bytes**. Workspace free space was 44,320,856 KiB before this run and 44,319,424 KiB after it. The cached Docker image archive was 617,857,536 bytes. A separate run using the same managed Docker network also built the RAW output and verified the cached probe without network access. The Docker container's user namespace probe was blocked. These are setup-task results. Reuse from a fresh task is tracked separately.
+
+### Published environment and fresh Cloud task
+
+The private **NixOS Builder** Cloud environment was published on 2026-12-06 (Asia/Shanghai). A separate task inherited the launcher, the 617,857,536-byte base-image archive, the loaded image, and the named Nix Store volume before its first Nix invocation. It did not call the setup script or reinstall Nix.
+
+| Fresh-task check | Exit code | Wall time |
+| --- | ---: | ---: |
+| `"$NIX" --version` reported Nix 2.36.0 | 0 | 8.181 s |
+| Offline build of the pinned smoke package | 0 | 22.846 s |
+| External `github:NixOS/nixpkgs` flake build of `hello` at the pinned revision | 0 | 71.273 s |
+
+These results cover x86-64 and software-emulated QEMU. AArch64 and hardware-accelerated KVM were not exercised. The fresh task fetched the external flake through Nix. The user-facing repository selection can attach other authorized repositories to this environment.

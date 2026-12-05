@@ -163,7 +163,8 @@ verify_boot() {
 
 started=$SECONDS
 before=$(root_available_kib)
-printf 'Host: %s, uid=%s, CPUs=%s\n' "$system" "$EUID" "$(getconf _NPROCESSORS_ONLN)"
+cpus=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc)
+printf 'Host: %s, uid=%s, CPUs=%s\n' "$system" "$EUID" "$cpus"
 awk '/^(MemTotal|MemAvailable):/ {print}' /proc/meminfo
 df -hP / "$work"
 [[ ! -d /nix ]] || df -hP /nix
