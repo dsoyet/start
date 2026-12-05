@@ -4,8 +4,9 @@ set -uo pipefail
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$script_dir/common.sh"
 
-if [[ ${NIXOS_BUILDER_INSIDE_CONTAINER:-0} != 1 && -x $HOME/.local/bin/nixos-builder-container ]]; then
-  exec "$HOME/.local/bin/nixos-builder-container" verify "$script_dir" "$@"
+container_launcher=${NIX_BUILDER_BIN_DIR:-$HOME/.local/bin}/nixos-builder-container
+if [[ ${NIXOS_BUILDER_INSIDE_CONTAINER:-0} != 1 && -x $container_launcher ]]; then
+  exec "$container_launcher" verify "$script_dir" "$@"
 fi
 
 usage() {
@@ -106,12 +107,10 @@ verify_image() {
 
 find_firmware() {
   local base
-  if command -v nixos-builder-firmware >/dev/null; then
-    base=$(command -v nixos-builder-firmware)
-    firmware=$base
-    variables=${base%-firmware}-variables
-    [[ -r $firmware && -r $variables ]] && return 0
-  fi
+  base=$(dirname -- "$(command -v "$qemu")")
+  firmware="$base/nixos-builder-firmware"
+  variables="$base/nixos-builder-variables"
+  [[ -r $firmware && -r $variables ]] && return 0
   case "$system" in
     x86_64-linux)
       for base in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE.fd; do

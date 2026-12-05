@@ -8,7 +8,13 @@ local_image=nixos-builder-base:2.36.0
 store_volume=nixos-builder-store-2-36
 cache_root=${XDG_CACHE_HOME:-$HOME/.cache}
 [[ $cache_root == /* ]] || cache_root=$HOME/.cache
-image_archive="$cache_root/nixos-builder/nix-2.36.0.tar"
+cache_dir=${NIX_BUILDER_CACHE_DIR:-$cache_root/nixos-builder}
+user_bin=${NIX_BUILDER_BIN_DIR:-$HOME/.local/bin}
+if [[ $cache_dir != /* || $user_bin != /* ]]; then
+  printf 'NIX_BUILDER_CACHE_DIR and NIX_BUILDER_BIN_DIR must be absolute paths.\n' >&2
+  exit 2
+fi
+image_archive="$cache_dir/nix-2.36.0.tar"
 
 docker_local() {
   env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_TLS -u DOCKER_TLS_VERIFY -u DOCKER_CERT_PATH \
@@ -72,29 +78,31 @@ EOF
     --entrypoint /bin/sh "$local_image" -c 'exec "$@"' nixos-builder "$@"
 }
 
+if [[ ${0##*/} == nix ]]; then
+  run_in_container "$(pwd -P)" '' nix "$@"
+  exit
+fi
+
 case "${1:-}" in
   install)
+    mkdir -p "$cache_dir" "$user_bin"
+    if [[ -e $user_bin/nix || -L $user_bin/nix ]]; then
+      if [[ ! -L $user_bin/nix || $(readlink -- "$user_bin/nix") != nixos-builder-container ]]; then
+        printf 'Refusing to replace existing executable %s\n' "$user_bin/nix" >&2
+        exit 1
+      fi
+    fi
     prepare_image
     run_in_container "$(pwd -P)" ',readonly' nix --version
-    user_bin=$HOME/.local/bin
-    mkdir -p "$user_bin"
-    if [[ -e $user_bin/nix ]] && ! grep -q '^# nixos-builder container launcher$' "$user_bin/nix"; then
-      printf 'Refusing to replace existing executable %s\n' "$user_bin/nix" >&2
-      exit 1
-    fi
     if [[ $(realpath -- "${BASH_SOURCE[0]}") != "$user_bin/nixos-builder-container" ]]; then
       install -m 0755 "${BASH_SOURCE[0]}" "$user_bin/nixos-builder-container"
     fi
-    cat >"$user_bin/nix" <<'EOF'
-#!/usr/bin/env bash
-# nixos-builder container launcher
-exec "$HOME/.local/bin/nixos-builder-container" run nix "$@"
-EOF
-    chmod 0755 "$user_bin/nix"
-    for profile in "$HOME/.profile" "$HOME/.bashrc"; do
-      marker='# nixos-builder: standard user executable directory'
-      if ! grep -Fxq "$marker" "$profile" 2>/dev/null; then
-        cat >>"$profile" <<'EOF'
+    if [[ ! -L $user_bin/nix ]]; then ln -s nixos-builder-container "$user_bin/nix"; fi
+    if [[ $user_bin == "$HOME/.local/bin" && -w $HOME ]]; then
+      for profile in "$HOME/.profile" "$HOME/.bashrc"; do
+        marker='# nixos-builder: standard user executable directory'
+        if ! grep -Fxq "$marker" "$profile" 2>/dev/null; then
+          cat >>"$profile" <<'EOF'
 
 # nixos-builder: standard user executable directory
 case ":$PATH:" in
@@ -102,8 +110,10 @@ case ":$PATH:" in
   *) export PATH="$HOME/.local/bin:$PATH" ;;
 esac
 EOF
-      fi
-    done
+        fi
+      done
+    fi
+    printf 'Container launcher: %s/nix\n' "$user_bin"
     ;;
   run)
     shift

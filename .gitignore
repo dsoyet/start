@@ -9,3 +9,4 @@
 *.raw.zst
 /nix-store/
 /.cache/
+/.nixos-builder/

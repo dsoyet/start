@@ -21,7 +21,7 @@ fi
 
 if (( ! can_admin )) && command -v docker >/dev/null &&
   [[ -S /var/run/docker.sock ]]; then
-  if [[ -x $HOME/.local/bin/nixos-builder-container ]] || ! find_nix; then
+  if [[ -x ${NIX_BUILDER_BIN_DIR:-$HOME/.local/bin}/nixos-builder-container ]] || ! find_nix; then
     printf 'Using the local Docker engine for user-level Nix provisioning.\n'
     exec bash "$script_dir/container.sh" install
   fi
