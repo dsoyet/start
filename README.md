@@ -13,7 +13,7 @@ bash environments/nixos/install.sh
 bash environments/nixos/verify.sh --quick
 ```
 
-Publish after setup passes. A new task started from the published environment inherits the prepared filesystem, including Nix profiles, system packages, and the Nix Store. If Nix was installed with systemd, the daemon socket is enabled for the next VM startup. Keep image creation in a fresh task so the published snapshot only needs to retain dependencies. The setup script can be rerun to refresh the machine setup. [Codex Cloud environment guide](https://learn.chatgpt.com/docs/environments/cloud-environments)
+Publish after setup passes. A new task started from the published environment inherits the prepared filesystem. Native installation enables the systemd daemon socket for the next VM startup. The Docker path saves its launcher and base-image cache so a fresh Docker Engine can load the prepared image locally. The Docker volume retains the Nix Store across invocations on the same engine. Keep disk image construction in a fresh task so the published snapshot does not need to carry a test disk. [Codex Cloud environment guide](https://learn.chatgpt.com/docs/environments/cloud-environments)
 
 ## Verify in a fresh task
 
@@ -34,6 +34,7 @@ nix build .#nixosConfigurations.HOST.config.system.build.toplevel --no-link
 ## Host and image requirements
 
 - Linux on `x86_64` or `aarch64`. The installer can provision host tools via APT or DNF. An unprivileged, non-systemd host needs a writable `/nix` for the official single-user installation. A Debian-compatible root runner without systemd uses distribution Nix and its local store. A supported systemd host uses the official multi-user installer and build users.
+- On an unprivileged VM with the Cloud local Docker socket and no native Nix, setup prepares the official `nixos/nix:2.36.0` image and installs a `nix` launcher in `~/.local/bin`. The container uses a dedicated Nix Store volume and the host CA bundle read-only, with TLS and Nix cache signature checks intact. It builds with Docker isolation and the inner Nix sandbox disabled. Build trusted flakes only. If a Git-backed flake mount is rejected by Git ownership checks, use a `path:` flake reference for the mounted checkout. Store paths in Docker mode are container-local. To inspect a result directly, run `nixos-builder-container run` with a command that reads the store path.
 - The installer probes namespaces and keeps the sandbox enabled when the probe succeeds. Use `NIX_BUILDER_SANDBOX=true` to require it or `NIX_BUILDER_SANDBOX=false` for a restricted dedicated VM that will run trusted builds. Actual build and image results are reported separately. `NIX_BUILDER_INSTALL_QEMU=0` skips optional host emulation packages. [Nix installation modes](https://nix.dev/manual/nix/2.36/installation/)
 - The included UEFI smoke image uses the upstream `raw-efi` builder with its `kvm` build feature requirement removed for this target. The pinned upstream QEMU command supports falling back to TCG, and the subsequent boot check explicitly chooses KVM or TCG based on the `/dev/kvm` probe. Other flakes may still require a KVM-enabled build machine. [NixOS image builders](https://nixos.org/manual/nixos/stable/#sec-building-image) · [Pinned QEMU acceleration selection](https://github.com/NixOS/nixpkgs/blob/dd3cfcafd3168dacca0c76edcb40f60247041ade/nixos/lib/qemu-common.nix)
 - Use a **32 GiB** Cloud VM for the complete run where your plan provides it. Closure size depends on the target. Image commands default to no result symlinks, Nix builds use the official binary cache, and the scripts do not garbage-collect other work. [Codex Cloud VM specifications](https://learn.chatgpt.com/docs/environments/cloud-environments#vm-specifications)
@@ -45,6 +46,7 @@ nix build .#nixosConfigurations.HOST.config.system.build.toplevel --no-link
 | `github.com`, `api.github.com`, `codeload.github.com` | Repository checkout and pinned GitHub flake source |
 | `nixos.org`, `releases.nixos.org` | Official scripted installer and binary tarball |
 | `cache.nixos.org` | Store metadata and signed binary substitutes |
+| `registry-1.docker.io`, `auth.docker.io` and Docker Hub's layer download hosts | Official Nix image for VMs using the Docker path. The default Cloud Docker daemon reached Docker Hub in the observed run. |
 | `archive.ubuntu.com`, `security.ubuntu.com`, `deb.debian.org`, `security.debian.org` | Normal APT mirrors. Use the actual hosts listed by your VM's APT sources. |
 | DNF mirrors configured by the VM | Host tools on Fedora-family systems |
 | Additional source hosts referenced by your own flake | Dependencies that are unavailable from the Nix binary cache |

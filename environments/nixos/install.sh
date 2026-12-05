@@ -19,6 +19,14 @@ elif command -v sudo >/dev/null && sudo -n true; then
   can_admin=1
 fi
 
+if (( ! can_admin )) && command -v docker >/dev/null &&
+  [[ -S /var/run/docker.sock ]]; then
+  if [[ -x $HOME/.local/bin/nixos-builder-container ]] || ! find_nix; then
+    printf 'Using the local Docker engine for user-level Nix provisioning.\n'
+    exec bash "$script_dir/container.sh" install
+  fi
+fi
+
 sandbox_mode=${NIX_BUILDER_SANDBOX:-auto}
 with_qemu=${NIX_BUILDER_INSTALL_QEMU:-1}
 [[ $sandbox_mode == auto || $sandbox_mode == true || $sandbox_mode == false ]] ||

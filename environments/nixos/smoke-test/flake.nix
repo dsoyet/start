@@ -30,6 +30,23 @@
         in
         {
           cached = pkgs.hello;
+          verificationTools = pkgs.symlinkJoin {
+            name = "nixos-builder-verification-tools";
+            paths = with pkgs; [
+              bash
+              coreutils
+              curl
+              gawk
+              gnugrep
+              python3Minimal
+              qemu_kvm
+              util-linux
+            ];
+            postBuild = ''
+              ln -s ${pkgs.OVMF.fd.firmware} "$out/bin/nixos-builder-firmware"
+              ln -s ${pkgs.OVMF.fd.variables} "$out/bin/nixos-builder-variables"
+            '';
+          };
           image = nixpkgs.lib.overrideDerivation
             self.nixosConfigurations.${system}.config.system.build.images.raw-efi (
             old: {
