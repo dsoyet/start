@@ -85,14 +85,14 @@ verify_system_eval() {
 
 verify_probe() {
   local out
-  out=$(nix build --no-write-lock-file --no-link --print-out-paths --rebuild "$flake#packages.$system.probe") || return
+  out=$(nix build --no-write-lock-file --no-link --print-out-paths "$flake#packages.$system.probe") || return
   grep -Fxq NIXOS_BUILDER_PACKAGE_OK "$out/result"
 }
 
 verify_image() {
   local output
-  output=$(nix build --no-write-lock-file --no-link --print-out-paths "$flake#nixosConfigurations.$system.config.system.build.image") || return
-  local image="$output/nixos-builder-smoke.raw"
+  output=$(nix build --no-write-lock-file --no-link --print-out-paths "$flake#packages.$system.image") || return
+  local image="$output/nixos-builder-smoke.img"
   [[ -s $image ]] || { printf 'Missing expected RAW file: %s\n' "$image"; return 1; }
   printf 'RAW logical bytes: %s\n' "$(stat -c %s "$image")"
   printf 'RAW allocated KiB: %s\n' "$(du -k "$image" | cut -f1)"
@@ -127,7 +127,7 @@ find_firmware() {
 verify_boot() {
   local output image qemu_cpu qemu_machine accel
   output=$(cat "$work/image-output") || return
-  image="$output/nixos-builder-smoke.raw"
+  image="$output/nixos-builder-smoke.img"
   accel=tcg
   if kvm_api >/dev/null 2>&1; then accel=kvm; fi
   case "$system" in
