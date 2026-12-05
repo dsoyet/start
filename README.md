@@ -1,0 +1,52 @@
+# Codex Cloud Bootstrap
+
+Phase 1 prepares Linux Codex Cloud VMs to evaluate and build NixOS flakes. The included smoke flake exercises a locally built package, a NixOS system closure, and a bootable UEFI RAW image.
+
+## Create the NixOS Builder environment
+
+In Codex, choose **Work in → Cloud → Create environment**. Connect `dsoyet/start` on `main`, name the environment **NixOS Builder**, and keep access private if it is for your own tasks. Select **Package managers** and allow the additional domains listed below. Use this as the Environment **Install script**, with the working directory set to the repository checkout.
+
+```bash
+bash environments/nixos/install.sh
+bash environments/nixos/verify.sh --quick
+```
+
+Publish after setup passes. A new task started from the published environment inherits the prepared filesystem, including Nix profiles, system packages, and the Nix Store. If Nix was installed with systemd, the daemon socket is enabled for the next VM startup. Keep image creation in a fresh task so the published snapshot only needs to retain dependencies. The setup script can be rerun to refresh the machine setup. [Codex Cloud environment guide](https://learn.chatgpt.com/docs/environments/cloud-environments)
+
+## Verify in a fresh task
+
+From the repository checkout, run a complete verification, including the QEMU boot and guest serial marker.
+
+```bash
+bash environments/nixos/verify.sh --require-boot
+```
+
+The default verification runs the same stages and reports QEMU as skipped if its prerequisites are absent. Use `--quick` for the binary cache, local package build and NixOS evaluation, or `--no-boot` to build the image without starting QEMU. The smoke test prints elapsed time, free store space before and after, and the RAW image's logical and allocated size. A failed required stage returns a nonzero exit code. KVM and namespace probes report the specific OS error when unavailable.
+
+Other NixOS repositories can be made available to the task through the environment's repository picker or an authorized checkout. From that repository, a typical system build is:
+
+```bash
+nix build .#nixosConfigurations.HOST.config.system.build.toplevel --no-link
+```
+
+## Host and image requirements
+
+- Linux on `x86_64` or `aarch64`. The installer can provision host tools via APT or DNF. An unprivileged, non-systemd host needs a writable `/nix` for the official single-user installation. A Debian-compatible root runner without systemd uses distribution Nix and its local store. A supported systemd host uses the official multi-user installer and build users.
+- The installer probes namespaces and keeps the sandbox enabled when the probe succeeds. Use `NIX_BUILDER_SANDBOX=true` to require it or `NIX_BUILDER_SANDBOX=false` for a restricted dedicated VM that will run trusted builds. Actual build and image results are reported separately. `NIX_BUILDER_INSTALL_QEMU=0` skips optional host emulation packages. [Nix installation modes](https://nix.dev/manual/nix/2.36/installation/)
+- The included UEFI smoke image uses NixOS's `image.repart` builder. This builder needs user namespaces and can assemble the image without KVM. The subsequent QEMU boot uses KVM when openable and otherwise uses software emulation. NixOS's VM-based image variants, such as the built-in BIOS `raw`, can require a Nix builder with the `kvm` system feature. A passing repart smoke test does not establish that those variants build. [NixOS image builders](https://nixos.org/manual/nixos/stable/#sec-building-image)
+- Use a **32 GiB** Cloud VM for the complete run where your plan provides it. Closure size depends on the target. Image commands default to no result symlinks, Nix builds use the official binary cache, and the scripts do not garbage-collect other work. [Codex Cloud VM specifications](https://learn.chatgpt.com/docs/environments/cloud-environments#vm-specifications)
+
+## Network access
+
+| Destination | Use |
+| --- | --- |
+| `github.com`, `api.github.com`, `codeload.github.com` | Repository checkout and pinned GitHub flake source |
+| `nixos.org`, `releases.nixos.org` | Official scripted installer and binary tarball |
+| `cache.nixos.org` | Store metadata and signed binary substitutes |
+| `archive.ubuntu.com`, `security.ubuntu.com`, `deb.debian.org`, `security.debian.org` | Normal APT mirrors. Use the actual hosts listed by your VM's APT sources. |
+| DNF mirrors configured by the VM | Host tools on Fedora-family systems |
+| Additional source hosts referenced by your own flake | Dependencies that are unavailable from the Nix binary cache |
+
+## Verification status
+
+Cloud verification and measured resource usage are pending. The scripts report each test separately so skipped work can be distinguished from passes.

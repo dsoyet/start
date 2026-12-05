@@ -1,0 +1,11 @@
+/.gitconfig
+/result
+/result-*
+**/result
+**/result-*
+*.raw
+*.img
+*.qcow2
+*.raw.zst
+/nix-store/
+/.cache/
